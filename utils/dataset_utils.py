@@ -32,7 +32,10 @@ def validate_dataset_structure(root_dir: str, train_split: str = "train", val_sp
         
         for class_dir in sorted(split_dir.iterdir()):
             if class_dir.is_dir():
-                images = list(class_dir.glob("*.jpg")) + list(class_dir.glob("*.png"))
+                # Face crops may be nested by source video folders; count recursively.
+                images = []
+                for pattern in ("*.jpg", "*.jpeg", "*.png"):
+                    images.extend(class_dir.rglob(pattern))
                 count = len(images)
                 split_counts[class_dir.name] = count
                 total += count
@@ -43,7 +46,8 @@ def validate_dataset_structure(root_dir: str, train_split: str = "train", val_sp
                 f"Please organize your dataset into:\n"
                 f"  {split_dir}/real/\n"
                 f"  {split_dir}/fake/\n"
-                f"Each class folder should contain image files (.jpg or .png)."
+                f"Each class folder should contain image files (.jpg, .jpeg, or .png), "
+                f"including in nested subfolders."
             )
         
         counts[split] = {

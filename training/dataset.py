@@ -32,23 +32,36 @@ class DeepfakeFaceDataset(Dataset):
         transform: Optional[Callable] = None,
         image_size: int = 224,
         augment: bool = False,
+        class_to_idx: Optional[Dict[str, int]] = None,
     ):
         self.root_dir = Path(root_dir) / split
         self.transform = transform or default_transforms(image_size=image_size, augment=augment)
         self.image_paths, self.labels = self._load_samples()
-        self.class_to_idx = self._build_class_map()
+        self.class_to_idx = class_to_idx or self._build_class_map()
+        missing_labels = sorted({label for label in self.labels if label not in self.class_to_idx})
+        if missing_labels:
+            raise ValueError(
+                f"Class mapping is missing labels {missing_labels}. "
+                f"Available keys: {sorted(self.class_to_idx.keys())}"
+            )
 
     def _build_class_map(self) -> Dict[str, int]:
-        classes = sorted({path.parent.name for path in self.image_paths})
+        # Use dataset labels (split-level class folders), not image parent folders,
+        # because images can be nested under per-video subdirectories.
+        classes = sorted(set(self.labels))
         return {class_name: idx for idx, class_name in enumerate(classes)}
 
-    def _load_samples(self) -> Tuple[List[Path], List[int]]:
+    def _load_samples(self) -> Tuple[List[Path], List[str]]:
         image_paths: List[Path] = []
-        labels: List[int] = []
+        labels: List[str] = []
         for class_dir in sorted(self.root_dir.iterdir()):
             if not class_dir.is_dir():
                 continue
-            for image_path in sorted(class_dir.rglob("*.jpg")):
+            image_extensions = ("*.jpg", "*.jpeg", "*.png")
+            class_images: List[Path] = []
+            for extension in image_extensions:
+                class_images.extend(class_dir.rglob(extension))
+            for image_path in sorted(class_images):
                 image_paths.append(image_path)
                 labels.append(class_dir.name)
 

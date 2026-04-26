@@ -3,6 +3,7 @@ from pathlib import Path
 from PIL import Image
 import torch
 from facenet_pytorch import MTCNN
+from torchvision.transforms.functional import to_pil_image
 
 
 def get_device(use_gpu: bool = True) -> torch.device:
@@ -27,7 +28,11 @@ def detect_faces_in_image(mtcnn: MTCNN, image_path: Path, output_path: Path) -> 
     if boxes is None or len(boxes) == 0:
         return False
 
-    face_image = mtcnn.extract(image, boxes, save_path=None)[0]
+    extracted = mtcnn.extract(image, boxes, save_path=None)
+    face_image = extracted[0] if isinstance(extracted, list) else extracted
+    if isinstance(face_image, torch.Tensor):
+        # facenet-pytorch may return tensor crops; convert them to PIL before saving.
+        face_image = to_pil_image(face_image.cpu().clamp(0, 1))
     ensure_dir(output_path.parent)
     face_image.save(output_path, format="JPEG", quality=90)
     return True

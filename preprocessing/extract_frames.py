@@ -49,16 +49,28 @@ def extract_frames_from_video(video_path: Path, output_dir: Path, fps: float = 1
 def process_dataset(dataset_root: str, output_root: str, fps: float = 1.0, max_frames_per_video: int = None):
     dataset_root = Path(dataset_root)
     output_root = Path(output_root)
-    classes = [p.name for p in dataset_root.iterdir() if p.is_dir()]
+    video_count = 0
+    for video_path in list_video_files(str(dataset_root)):
+        relative_video = video_path.relative_to(dataset_root)
+        parent_parts = relative_video.parent.parts
+        output_prefix = output_root
+        if len(parent_parts) >= 2:
+            # Expected layout: <split>/<class>/video.mp4
+            output_prefix = output_root / parent_parts[0] / parent_parts[1]
+        elif len(parent_parts) == 1:
+            # Expected layout: <class>/video.mp4
+            output_prefix = output_root / parent_parts[0]
 
-    for class_name in sorted(classes):
-        class_input = dataset_root / class_name
-        class_output = output_root / class_name
-        for video_path in list_video_files(class_input):
-            relative_dir = video_path.parent.relative_to(dataset_root)
-            video_output = class_output / relative_dir / video_path.stem
-            saved, total_frames = extract_frames_from_video(video_path, video_output, fps=fps, max_frames=max_frames_per_video)
-            print(f"Extracted {saved}/{total_frames} frames from {video_path} -> {video_output}")
+        if len(parent_parts) > 2:
+            output_prefix = output_prefix / Path(*parent_parts[2:])
+
+        video_output = output_prefix / video_path.stem
+        saved, total_frames = extract_frames_from_video(video_path, video_output, fps=fps, max_frames=max_frames_per_video)
+        print(f"Extracted {saved}/{total_frames} frames from {video_path} -> {video_output}")
+        video_count += 1
+
+    if video_count == 0:
+        print(f"No videos found under {dataset_root}")
 
 
 if __name__ == "__main__":

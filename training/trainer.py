@@ -26,6 +26,7 @@ def build_dataloader(
     batch_size: int,
     image_size: int,
     augment: bool,
+    class_to_idx: Optional[Dict[str, int]] = None,
     num_workers: int = 4,
     pin_memory: bool = True,
 ) -> DataLoader:
@@ -34,6 +35,7 @@ def build_dataloader(
         split=split,
         image_size=image_size,
         augment=augment,
+        class_to_idx=class_to_idx,
     )
     return DataLoader(
         dataset,
@@ -164,13 +166,32 @@ def train(
     freeze_backbone: bool = False,
     use_gpu: bool = True,
     output_path: str = "models/checkpoint.pth",
+    num_workers: int = 4,
 ) -> Dict[str, float]:
     # Validate dataset structure before training
     validate_dataset_structure(root_dir, train_split, val_split)
     
     device = get_device(use_gpu=use_gpu)
-    train_loader = build_dataloader(root_dir, train_split, batch_size, image_size, augment=True)
-    val_loader = build_dataloader(root_dir, val_split, batch_size, image_size, augment=False)
+    pin_memory = device.type == "cuda"
+    train_loader = build_dataloader(
+        root_dir,
+        train_split,
+        batch_size,
+        image_size,
+        augment=True,
+        num_workers=num_workers,
+        pin_memory=pin_memory,
+    )
+    val_loader = build_dataloader(
+        root_dir,
+        val_split,
+        batch_size,
+        image_size,
+        augment=False,
+        class_to_idx=train_loader.dataset.class_to_idx,
+        num_workers=num_workers,
+        pin_memory=pin_memory,
+    )
 
     model = initialize_model(device, pretrained=pretrained, freeze_backbone=freeze_backbone)
     criterion = nn.CrossEntropyLoss()
@@ -214,6 +235,8 @@ def train(
 
     return {
         "best_val_f1": best_val_f1,
+        "last_epoch": epochs,
+        "history": history,
     }
 
 
@@ -233,6 +256,7 @@ if __name__ == "__main__":
     parser.add_argument("--freeze-backbone", action="store_true")
     parser.add_argument("--use-gpu", action="store_true")
     parser.add_argument("--output-path", type=str, default="models/checkpoint.pth")
+    parser.add_argument("--num-workers", type=int, default=4)
     args = parser.parse_args()
 
     result = train(
@@ -248,5 +272,6 @@ if __name__ == "__main__":
         freeze_backbone=args.freeze_backbone,
         use_gpu=args.use_gpu,
         output_path=args.output_path,
+        num_workers=args.num_workers,
     )
     print(f"Training complete. Best validation F1: {result['best_val_f1']:.4f}")
